@@ -1524,7 +1524,7 @@ $exportExcelUrl = 'export.php?' . $baseQueryString;
 
 <!-- Modal Compare Dashboard (Modern Clean White UI) -->
 <div class="modal fade" id="compareModal" tabindex="-1" aria-hidden="true" style="z-index: 1060;">
-    <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-dialog modal-xl modal-dialog-centered">
         <div class="modal-content shadow-lg border-0" style="background: #ffffff; color: #1e293b; border-radius: 16px; overflow: hidden;">
             <div class="modal-header py-3 px-4" style="background: #ffffff; border-bottom: 1px solid #e2e8f0;">
                 <div class="d-flex align-items-center">
@@ -1533,12 +1533,91 @@ $exportExcelUrl = 'export.php?' . $baseQueryString;
                     </div>
                     <div>
                         <h6 class="modal-title fw-bold text-slate-800 m-0" style="font-size: 1.05rem;">Dashboard วิเคราะห์ & เปรียบเทียบข้อมูล</h6>
-                        <small class="text-muted" style="font-size: 0.78rem;">เปรียบเทียบตัวแปรต้น (X) กับตัวแปรตาม (Y)</small>
+                        <small class="text-muted" style="font-size: 0.78rem;">เลือกคอลัมน์ ระบบสรุปจำนวน เปอร์เซ็นต์ และการเปลี่ยนแปลงให้อัตโนมัติ</small>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-4" style="background: #f8fafc;">
+                <!-- แท็บเลือกโหมด: สรุปอัตโนมัติ (ใช้ง่าย) / กำหนดกลุ่มเอง (ขั้นสูง) -->
+                <div class="btn-group btn-group-sm mb-3" role="group">
+                    <button type="button" class="btn btn-primary" id="cmpTabPivot" onclick="switchCmpTab('pivot')"><i class="bi bi-table me-1"></i> สรุปอัตโนมัติ</button>
+                    <button type="button" class="btn btn-outline-primary" id="cmpTabCustom" onclick="switchCmpTab('custom')"><i class="bi bi-sliders me-1"></i> กำหนดกลุ่มเอง (ขั้นสูง)</button>
+                </div>
+
+                <div id="cmpPivotPane">
+                    <!-- คำถามด่วน (สร้างจากชื่อคอลัมน์ที่มีอยู่จริง) -->
+                    <div id="pvQuick" class="d-flex flex-wrap gap-2 mb-3"></div>
+
+                    <div class="row g-3 mb-2">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-slate-700 mb-1">1. แบ่งกลุ่มตาม (แถว)</label>
+                            <select class="form-select form-select-sm bg-white shadow-sm rounded-3 py-2" id="pvRowCol" onchange="runPivot()">
+                                <?php foreach ($allColumns as $ck => $cl): ?>
+                                    <option value="<?= htmlspecialchars($ck) ?>"><?= htmlspecialchars($cl) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-slate-700 mb-1">2. แยกย่อยตาม (ไม่บังคับ)</label>
+                            <select class="form-select form-select-sm bg-white shadow-sm rounded-3 py-2" id="pvSeriesCol" onchange="runPivot()">
+                                <option value="">— ไม่แยกย่อย —</option>
+                                <?php foreach ($allColumns as $ck => $cl): ?>
+                                    <option value="<?= htmlspecialchars($ck) ?>"><?= htmlspecialchars($cl) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-bold text-slate-700 mb-1">3. แสดงเป็น</label>
+                            <div class="d-flex gap-1">
+                                <select class="form-select form-select-sm bg-white shadow-sm rounded-3 py-2" id="pvMeasure" onchange="onPvMeasureChange()">
+                                    <option value="count">จำนวน</option>
+                                    <option value="rowpct">% ในแต่ละแถว</option>
+                                    <option value="avg">ค่าเฉลี่ยของ…</option>
+                                    <option value="sum">ผลรวมของ…</option>
+                                </select>
+                                <select class="form-select form-select-sm bg-white shadow-sm rounded-3 py-2" id="pvMeasureCol" style="display:none;" onchange="runPivot()" title="คอลัมน์ตัวเลข">
+                                    <?php foreach ($allColumns as $ck => $cl): ?>
+                                        <option value="<?= htmlspecialchars($ck) ?>"><?= htmlspecialchars($cl) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-check small mb-3">
+                        <input class="form-check-input" type="checkbox" id="pvUseFilters" onchange="runPivot()" <?= ($activeFilterCount > 0 || $search !== '') ? 'checked' : '' ?>>
+                        <label class="form-check-label text-slate-700" for="pvUseFilters">
+                            ใช้เฉพาะข้อมูลที่กรองอยู่ในตารางตอนนี้
+                            <span class="text-muted">(<?= (int)$activeFilterCount ?> ตัวกรอง<?= $search !== '' ? ', มีคำค้นหา' : '' ?> · <?= number_format($totalRecords) ?> รายการ)</span>
+                        </label>
+                    </div>
+
+                    <div id="pvLoading" class="text-muted small mb-2" style="display:none;"><span class="spinner-border spinner-border-sm me-1"></span> กำลังสรุป...</div>
+
+                    <div id="pvResult" style="display:none;">
+                        <div id="pvSummary" class="p-3 mb-3 bg-white rounded-3 border small text-slate-800"></div>
+
+                        <div class="card border-0 bg-white shadow-sm rounded-4 mb-3">
+                            <div class="table-responsive" style="max-height: 360px;">
+                                <table class="table table-sm table-hover align-middle mb-0 small" id="pvTable"></table>
+                            </div>
+                            <div class="px-3 py-2 text-muted" style="font-size:0.75rem;"><i class="bi bi-hand-index me-1"></i>คลิกตัวเลขในตาราง เพื่อเปิดรายชื่อกลุ่มนั้นในตารางหลัก</div>
+                        </div>
+
+                        <div class="card p-3 mb-2 border-0 bg-white shadow-sm rounded-4">
+                            <div style="position: relative; height: 300px; width: 100%;">
+                                <canvas id="pvChartCanvas"></canvas>
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-outline-success btn-sm rounded-pill" onclick="exportPivotCsv()"><i class="bi bi-filetype-csv me-1"></i> Export ตาราง (CSV)</button>
+                            <button type="button" class="btn btn-success btn-sm rounded-pill" onclick="exportPivotPng()"><i class="bi bi-download me-1"></i> Export กราฟ (PNG)</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="cmpCustomPane" style="display:none;">
                 <!-- เลือกคอลัมน์ตัวแปรต้น (X) และตัวแปรตาม (Y) -->
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
@@ -1606,6 +1685,7 @@ $exportExcelUrl = 'export.php?' . $baseQueryString;
                         </div>
                     </div>
                 </div>
+                </div><!-- /cmpCustomPane -->
             </div>
         </div>
     </div>
@@ -1621,9 +1701,10 @@ let _crosstabInited = false;
 
 function openCompareModal() {
     new bootstrap.Modal(document.getElementById('compareModal')).show();
-    if (!_crosstabInited) {
-        _crosstabInited = true;
-        initCrosstabDefaults();
+    // โหมดสรุปอัตโนมัติเป็นค่าเริ่มต้น / โหมดกำหนดกลุ่มเองโหลดเมื่อกดแท็บ (switchCmpTab)
+    if (!pvInited) {
+        pvInited = true;
+        initPivot();
     }
 }
 
@@ -1933,6 +2014,317 @@ function renderCmpChart() {
             }
         }
     });
+}
+
+// ==========================================
+// Compare: โหมดสรุปอัตโนมัติ (Pivot)
+// ==========================================
+let pvInited = false;
+let pvChartInstance = null;
+let pvTimer = null;
+window.pvLast = null;
+
+function switchCmpTab(tab) {
+    const isPivot = tab === 'pivot';
+    document.getElementById('cmpPivotPane').style.display = isPivot ? '' : 'none';
+    document.getElementById('cmpCustomPane').style.display = isPivot ? 'none' : '';
+    document.getElementById('cmpTabPivot').className = 'btn ' + (isPivot ? 'btn-primary' : 'btn-outline-primary');
+    document.getElementById('cmpTabCustom').className = 'btn ' + (isPivot ? 'btn-outline-primary' : 'btn-primary');
+    if (!isPivot && !_crosstabInited) {
+        _crosstabInited = true;
+        initCrosstabDefaults();
+    }
+}
+
+// หาคอลัมน์จากชื่อหัวข้อ (ใช้สร้างปุ่มคำถามด่วน)
+function pvFindCol(regex, exclude) {
+    const map = window.allColumnsMap || {};
+    return Object.keys(map).find(k => regex.test(map[k]) && !(exclude && exclude.test(map[k]))) || '';
+}
+
+function pvColumnsGuess() {
+    return {
+        year: pvFindCol(/ปีที่เข้า|ปีการศึกษา|ปีเข้า|รุ่น|year/i),
+        pay: pvFindCol(/สถานะ.*(ชำระ|จ่าย)|(ชำระ|จ่าย).*สถานะ|payment/i) || pvFindCol(/การชำระ|การจ่าย/i, /วันที่|ยอด|จำนวน/),
+        nat: pvFindCol(/สัญชาติ|nationality|ประเทศ/i),
+        fac: pvFindCol(/^คณะ|faculty/i),
+        level: pvFindCol(/^ระดับ|level|degree/i),
+        status: pvFindCol(/^สถานะ$|^status$/i),
+        gpa: pvFindCol(/gpa|เกรดเฉลี่ย/i),
+        owed: pvFindCol(/ค่าเทอม|ค่าธรรมเนียม|tuition/i)
+    };
+}
+
+function initPivot() {
+    const g = pvColumnsGuess();
+    const quick = [];
+    if (g.year) quick.push({ icon: 'bi-people-fill', text: 'นักศึกษาใหม่แต่ละปี', row: g.year });
+    if (g.year && g.pay) quick.push({ icon: 'bi-cash-coin', text: 'การชำระเงินแต่ละปี', row: g.year, series: g.pay });
+    if (g.pay) quick.push({ icon: 'bi-exclamation-triangle-fill', text: 'ดูรายชื่อคนที่ยังไม่จ่าย / จ่ายไม่ครบ', drill: { [g.pay]: 'ค้าง OR ยังไม่ OR ไม่ได้ชำระ OR บางส่วน' }, cls: 'btn-outline-danger' });
+    if (g.pay && g.fac) quick.push({ icon: 'bi-building', text: 'การชำระเงินแยกตามคณะ', row: g.fac, series: g.pay, measure: 'rowpct' });
+    if (g.year && g.status) quick.push({ icon: 'bi-mortarboard-fill', text: 'สถานะนักศึกษาแต่ละรุ่น', row: g.year, series: g.status });
+    if (g.nat) quick.push({ icon: 'bi-globe2', text: 'แยกตามสัญชาติ', row: g.nat, series: g.year || '' });
+    if (g.fac && g.level) quick.push({ icon: 'bi-diagram-3', text: 'คณะ × ระดับ', row: g.fac, series: g.level });
+    if (g.fac && g.gpa) quick.push({ icon: 'bi-graph-up', text: 'GPAX เฉลี่ยแต่ละคณะ', row: g.fac, measure: 'avg', measureCol: g.gpa });
+
+    window.pvQuickList = quick;
+    document.getElementById('pvQuick').innerHTML = quick.length
+        ? '<span class="small fw-bold text-slate-700 align-self-center me-1"><i class="bi bi-lightning-charge-fill text-warning"></i> คำถามด่วน:</span>' +
+          quick.map((q, i) => `<button type="button" class="btn btn-sm ${q.cls || 'btn-outline-primary'} rounded-pill" onclick="applyPvQuick(${i})"><i class="bi ${q.icon} me-1"></i>${escapeHtml(q.text)}</button>`).join('')
+        : '';
+
+    // ค่าเริ่มต้น: แบ่งตามปี (ถ้ามี) — ผู้ใช้เห็นผลทันทีโดยไม่ต้องตั้งค่าอะไร
+    if (g.year) document.getElementById('pvRowCol').value = g.year;
+    if (g.gpa) document.getElementById('pvMeasureCol').value = g.gpa;
+    runPivot();
+}
+
+function applyPvQuick(i) {
+    const q = window.pvQuickList[i];
+    if (q.drill) {
+        window.location.href = pvDrillUrl(q.drill);
+        return;
+    }
+    document.getElementById('pvRowCol').value = q.row;
+    document.getElementById('pvSeriesCol').value = q.series || '';
+    document.getElementById('pvMeasure').value = q.measure || 'count';
+    if (q.measureCol) document.getElementById('pvMeasureCol').value = q.measureCol;
+    onPvMeasureChange();
+}
+
+function onPvMeasureChange() {
+    const m = document.getElementById('pvMeasure').value;
+    document.getElementById('pvMeasureCol').style.display = (m === 'avg' || m === 'sum') ? '' : 'none';
+    runPivot();
+}
+
+function runPivot() {
+    clearTimeout(pvTimer);
+    pvTimer = setTimeout(doRunPivot, 80);
+}
+
+function doRunPivot() {
+    const m = document.getElementById('pvMeasure').value;
+    const fd = new FormData();
+    fd.append('action', 'pivot');
+    fd.append('row_col', document.getElementById('pvRowCol').value);
+    fd.append('series_col', document.getElementById('pvSeriesCol').value);
+    if (m === 'avg' || m === 'sum') fd.append('measure_col', document.getElementById('pvMeasureCol').value);
+    fd.append('use_filters', document.getElementById('pvUseFilters').checked ? '1' : '0');
+    fd.append('qs', window.location.search.replace(/^\?/, ''));
+
+    document.getElementById('pvLoading').style.display = '';
+    fetch('compare_action.php', { method: 'POST', body: fd })
+        .then(r => r.json())
+        .then(res => {
+            document.getElementById('pvLoading').style.display = 'none';
+            if (!res.success) { alert(res.error || 'สรุปข้อมูลไม่สำเร็จ'); return; }
+            window.pvLast = res;
+            renderPivot();
+        })
+        .catch(err => {
+            document.getElementById('pvLoading').style.display = 'none';
+            alert('เกิดข้อผิดพลาดในการเชื่อมต่อเซิร์ฟเวอร์: ' + (err.message || err));
+        });
+}
+
+function pvFmt(n, digits) {
+    if (n === null || n === undefined || isNaN(n)) return '-';
+    return Number(n).toLocaleString('th-TH', { maximumFractionDigits: digits === undefined ? 2 : digits });
+}
+
+// cell = [จำนวน, ผลรวมตัวเลข, จำนวนที่เป็นตัวเลข]
+function pvValue(cell, rowTotal, measure) {
+    if (measure === 'rowpct') return rowTotal[0] ? cell[0] / rowTotal[0] * 100 : 0;
+    if (measure === 'avg') return cell[2] ? cell[1] / cell[2] : null;
+    if (measure === 'sum') return cell[1];
+    return cell[0];
+}
+function pvTotalValue(cell, measure) {
+    if (measure === 'avg') return cell[2] ? cell[1] / cell[2] : null;
+    if (measure === 'sum') return cell[1];
+    return cell[0];
+}
+
+function pvSelText(id) {
+    const el = document.getElementById(id);
+    return el.value ? el.options[el.selectedIndex].text : '';
+}
+
+function renderPivot() {
+    const res = window.pvLast;
+    const measure = document.getElementById('pvMeasure').value;
+    const rowName = pvSelText('pvRowCol');
+    const hasSeries = !!document.getElementById('pvSeriesCol').value && res.series.length > 0;
+    const unit = measure === 'rowpct' ? '%' : '';
+    const totalHead = measure === 'avg' ? 'เฉลี่ยรวม' : (measure === 'rowpct' ? 'จำนวนรวม' : 'รวม');
+    const totalMeasure = measure === 'rowpct' ? 'count' : measure;
+    const grandTotal = res.grand.total[0];
+
+    if (!res.rows.length) {
+        document.getElementById('pvResult').style.display = '';
+        document.getElementById('pvSummary').innerHTML = 'ไม่พบข้อมูลตามเงื่อนไขที่เลือก';
+        document.getElementById('pvTable').innerHTML = '';
+        if (pvChartInstance) { pvChartInstance.destroy(); pvChartInstance = null; }
+        return;
+    }
+
+    // ---------- ตาราง ----------
+    let head = `<thead class="table-light" style="position:sticky; top:0; z-index:1;"><tr><th>${escapeHtml(rowName)}</th>`;
+    if (hasSeries) head += res.series.map(s => `<th class="text-end">${escapeHtml(s.label)}</th>`).join('');
+    head += `<th class="text-end">${totalHead}</th>`;
+    if (!hasSeries && measure === 'count') head += '<th class="text-end">% ของทั้งหมด</th>';
+    if (res.ordered) head += '<th class="text-end">เทียบแถวก่อนหน้า</th>';
+    head += '</tr></thead>';
+
+    let prev = null;
+    const body = res.rows.map((r, i) => {
+        let tr = `<tr><td class="fw-semibold">${escapeHtml(r.label)}</td>`;
+        if (hasSeries) {
+            tr += r.cells.map((c, j) => {
+                const v = pvValue(c, r.total, measure);
+                const can = r.value !== null && res.series[j].value !== null && c[0] > 0;
+                return `<td class="text-end${can ? ' text-primary' : ''}" ${can ? `style="cursor:pointer;" onclick="pvDrill(${i}, ${j})" title="เปิดรายชื่อ"` : ''}>${pvFmt(v, measure === 'rowpct' ? 1 : 2)}${v !== null ? unit : ''}</td>`;
+            }).join('');
+        }
+        const tv = pvTotalValue(r.total, totalMeasure);
+        const canRow = r.value !== null;
+        tr += `<td class="text-end fw-bold${canRow ? ' text-primary' : ''}" ${canRow ? `style="cursor:pointer;" onclick="pvDrill(${i}, -1)" title="เปิดรายชื่อ"` : ''}>${pvFmt(tv)}</td>`;
+        if (!hasSeries && measure === 'count') tr += `<td class="text-end text-muted">${pvFmt(grandTotal ? r.total[0] / grandTotal * 100 : 0, 1)}%</td>`;
+        if (res.ordered) {
+            if (prev === null || r.value === null || tv === null) tr += '<td class="text-end text-muted">-</td>';
+            else {
+                const d = tv - prev;
+                const pct = prev ? d / prev * 100 : null;
+                const color = d > 0 ? 'text-success' : (d < 0 ? 'text-danger' : 'text-muted');
+                const arrow = d > 0 ? 'bi-arrow-up-short' : (d < 0 ? 'bi-arrow-down-short' : 'bi-dash');
+                tr += `<td class="text-end ${color}"><i class="bi ${arrow}"></i>${d > 0 ? '+' : ''}${pvFmt(d)}${pct !== null ? ` (${d > 0 ? '+' : ''}${pvFmt(pct, 1)}%)` : ''}</td>`;
+            }
+            if (r.value !== null) prev = tv;
+        }
+        return tr + '</tr>';
+    }).join('');
+
+    const g = res.grand;
+    let foot = `<tfoot class="table-light fw-bold"><tr><td>รวมทั้งหมด</td>`;
+    if (hasSeries) foot += g.cells.map(c => `<td class="text-end">${pvFmt(pvValue(c, g.total, measure), measure === 'rowpct' ? 1 : 2)}${unit}</td>`).join('');
+    foot += `<td class="text-end">${pvFmt(pvTotalValue(g.total, totalMeasure))}</td>`;
+    if (!hasSeries && measure === 'count') foot += '<td class="text-end">100%</td>';
+    if (res.ordered) foot += '<td></td>';
+    foot += '</tr></tfoot>';
+    document.getElementById('pvTable').innerHTML = head + '<tbody>' + body + '</tbody>' + foot;
+
+    // ---------- สรุปเป็นประโยค ----------
+    const realRows = res.rows.filter(r => r.value !== null);
+    const lines = [`<i class="bi bi-info-circle-fill text-primary me-1"></i> ทั้งหมด <b>${pvFmt(grandTotal, 0)}</b> รายการ แบ่งเป็น <b>${realRows.length}</b> กลุ่มตาม "${escapeHtml(rowName)}"`];
+    if (realRows.length) {
+        const byCount = [...realRows].sort((a, b) => b.total[0] - a.total[0]);
+        const top = byCount[0], low = byCount[byCount.length - 1];
+        lines.push(`มากที่สุด: <b>${escapeHtml(top.label)}</b> (${pvFmt(top.total[0], 0)} รายการ, ${pvFmt(top.total[0] / grandTotal * 100, 1)}%)` +
+            (byCount.length > 1 ? ` · น้อยที่สุด: <b>${escapeHtml(low.label)}</b> (${pvFmt(low.total[0], 0)})` : ''));
+        if (res.ordered && realRows.length > 1) {
+            let best = null;
+            for (let k = 1; k < realRows.length; k++) {
+                const d = realRows[k].total[0] - realRows[k - 1].total[0];
+                if (best === null || d > best.d) best = { d, label: realRows[k].label, prev: realRows[k - 1].label };
+            }
+            const last = realRows[realRows.length - 1], before = realRows[realRows.length - 2];
+            const d = last.total[0] - before.total[0];
+            lines.push(`ล่าสุด <b>${escapeHtml(last.label)}</b> เทียบ ${escapeHtml(before.label)}: ` +
+                (d >= 0 ? `<span class="text-success fw-bold">เพิ่มขึ้น ${pvFmt(d, 0)}</span>` : `<span class="text-danger fw-bold">ลดลง ${pvFmt(-d, 0)}</span>`) +
+                (before.total[0] ? ` (${d >= 0 ? '+' : ''}${pvFmt(d / before.total[0] * 100, 1)}%)` : '') +
+                (best && best.d > 0 ? ` · เพิ่มมากที่สุดคือ <b>${escapeHtml(best.label)}</b> (+${pvFmt(best.d, 0)} จาก ${escapeHtml(best.prev)})` : ''));
+        }
+    }
+    if (hasSeries) {
+        lines.push(`แยกตาม "${escapeHtml(pvSelText('pvSeriesCol'))}": ` + res.series.map((s, j) =>
+            `${escapeHtml(s.label)} <b>${pvFmt(g.cells[j][0], 0)}</b> (${pvFmt(grandTotal ? g.cells[j][0] / grandTotal * 100 : 0, 1)}%)`).join(' · '));
+    }
+    if (measure === 'avg' || measure === 'sum') {
+        lines.push(`${measure === 'avg' ? 'ค่าเฉลี่ย' : 'ผลรวม'}ของ "${escapeHtml(pvSelText('pvMeasureCol'))}" ทั้งหมด: <b>${pvFmt(pvTotalValue(g.total, measure))}</b>` +
+            (g.total[2] < g.total[0] ? ` <span class="text-muted">(ไม่ใช่ตัวเลข/ว่าง ${pvFmt(g.total[0] - g.total[2], 0)} รายการ ไม่ถูกนำมาคำนวณ)</span>` : ''));
+    }
+    document.getElementById('pvSummary').innerHTML = lines.map(l => `<div class="mb-1">${l}</div>`).join('');
+    document.getElementById('pvResult').style.display = '';
+
+    // ---------- กราฟ ----------
+    const palette = ['#2563eb', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#f97316', '#64748b', '#14b8a6'];
+    const datasets = hasSeries
+        ? res.series.map((s, j) => ({
+            label: s.label,
+            data: res.rows.map(r => pvValue(r.cells[j], r.total, measure)),
+            backgroundColor: palette[j % palette.length] + 'dd', borderColor: palette[j % palette.length], borderWidth: 1.5, borderRadius: 4
+        }))
+        : [{
+            label: measure === 'count' ? 'จำนวน' : pvSelText('pvMeasureCol'),
+            data: res.rows.map(r => pvTotalValue(r.total, measure === 'rowpct' ? 'count' : measure)),
+            backgroundColor: res.rows.map((_, i) => palette[i % palette.length] + 'dd'),
+            borderColor: res.rows.map((_, i) => palette[i % palette.length]), borderWidth: 1.5, borderRadius: 6, barPercentage: 0.6
+        }];
+    const stacked = hasSeries && measure !== 'avg';
+    if (pvChartInstance) pvChartInstance.destroy();
+    Chart.defaults.font.family = "'Plus Jakarta Sans', 'Sarabun', 'Inter', sans-serif";
+    pvChartInstance = new Chart(document.getElementById('pvChartCanvas'), {
+        type: 'bar',
+        data: { labels: res.rows.map(r => r.label), datasets },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            plugins: {
+                legend: { display: hasSeries, position: 'top' },
+                tooltip: { callbacks: { label: c => `${c.dataset.label}: ${pvFmt(c.parsed.y, 2)}${unit}` } }
+            },
+            scales: {
+                x: { stacked, title: { display: true, text: rowName } },
+                y: { stacked, beginAtZero: true, max: (measure === 'rowpct' && stacked) ? 100 : undefined }
+            }
+        }
+    });
+}
+
+// สร้างลิงก์ไปตารางหลักพร้อมตัวกรอง (คงคอลัมน์/ตัวกรองเดิมไว้ถ้าติ๊ก "ใช้ตัวกรอง")
+function pvDrillUrl(extraFilters) {
+    const keep = document.getElementById('pvUseFilters') && document.getElementById('pvUseFilters').checked;
+    const params = keep ? new URLSearchParams(window.location.search) : new URLSearchParams();
+    params.delete('default_loaded');
+    params.delete('page');
+    const cols = params.getAll('cols[]');
+    Object.keys(extraFilters).forEach(k => {
+        params.set(`f[${k}]`, extraFilters[k]);
+        if (cols.length && !cols.includes(k)) params.append('cols[]', k);
+    });
+    return 'index.php?' + params.toString();
+}
+
+function pvDrill(i, j) {
+    const res = window.pvLast;
+    const r = res.rows[i];
+    if (!r || r.value === null) return;
+    const f = { [document.getElementById('pvRowCol').value]: r.value };
+    if (j >= 0) {
+        const s = res.series[j];
+        if (!s || s.value === null) return;
+        f[document.getElementById('pvSeriesCol').value] = s.value;
+    }
+    window.location.href = pvDrillUrl(f);
+}
+
+function exportPivotCsv() {
+    const rows = [...document.querySelectorAll('#pvTable tr')].map(tr =>
+        [...tr.children].map(td => '"' + td.innerText.trim().replace(/"/g, '""') + '"').join(','));
+    const blob = new Blob(['﻿' + rows.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'สรุป_' + pvSelText('pvRowCol').replace(/[^a-zA-Z0-9ก-๙_-]/g, '_') + '.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
+function exportPivotPng() {
+    if (!pvChartInstance) return;
+    const a = document.createElement('a');
+    a.href = document.getElementById('pvChartCanvas').toDataURL('image/png');
+    a.download = 'กราฟ_' + pvSelText('pvRowCol').replace(/[^a-zA-Z0-9ก-๙_-]/g, '_') + '.png';
+    a.click();
 }
 
 window.allColumnsMap = <?= json_encode($allColumns, JSON_UNESCAPED_UNICODE) ?> || {};
