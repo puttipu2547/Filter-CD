@@ -109,10 +109,11 @@ function fc_pivot(PDO $pdo, array $where, array $params, string $rowCol, string 
     [$serKeys, $serOther] = fc_split_top($serKeys, $topSeries);
 
     $series = [];
-    foreach ($serKeys as $sk) $series[] = ['label' => $sk, 'value' => $sk === $empty ? null : $sk];
-    if ($serOther) $series[] = ['label' => 'อื่นๆ (' . count($serOther) . ' ค่า)', 'value' => null];
+    // kind: value = ค่าจริง, empty = ค่าว่าง, other = รวมค่าที่เหลือ (n = จำนวนค่าที่ถูกรวม) — หน้าเว็บใช้แปลภาษา
+    foreach ($serKeys as $sk) $series[] = ['label' => $sk, 'value' => $sk === $empty ? null : $sk, 'kind' => $sk === $empty ? 'empty' : 'value'];
+    if ($serOther) $series[] = ['label' => 'อื่นๆ (' . count($serOther) . ' ค่า)', 'value' => null, 'kind' => 'other', 'n' => count($serOther)];
 
-    $buildRow = function (array $rks, string $label, $value) use ($cells, $serKeys, $serOther) {
+    $buildRow = function (array $rks, string $label, $value, string $kind = 'value', int $n = 0) use ($cells, $serKeys, $serOther) {
         $out = [];
         foreach ($serKeys as $sk) {
             $acc = null;
@@ -126,12 +127,12 @@ function fc_pivot(PDO $pdo, array $where, array $params, string $rowCol, string 
         }
         $tot = null;
         foreach ($out as $c) $tot = fc_add($tot, $c);
-        return ['label' => $label, 'value' => $value, 'cells' => $out, 'total' => $tot ?? [0, 0, 0]];
+        return ['label' => $label, 'value' => $value, 'kind' => $kind, 'n' => $n, 'cells' => $out, 'total' => $tot ?? [0, 0, 0]];
     };
 
     $rows = [];
-    foreach ($rowKeys as $rk) $rows[] = $buildRow([$rk], $rk, $rk === $empty ? null : $rk);
-    if ($rowOther) $rows[] = $buildRow($rowOther, 'อื่นๆ (' . count($rowOther) . ' ค่า)', null);
+    foreach ($rowKeys as $rk) $rows[] = $buildRow([$rk], $rk, $rk === $empty ? null : $rk, $rk === $empty ? 'empty' : 'value');
+    if ($rowOther) $rows[] = $buildRow($rowOther, 'อื่นๆ (' . count($rowOther) . ' ค่า)', null, 'other', count($rowOther));
 
     $grand = $buildRow(array_merge($rowKeys, $rowOther), 'รวม', null);
 
