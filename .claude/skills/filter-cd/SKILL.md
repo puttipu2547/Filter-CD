@@ -18,9 +18,8 @@ description: ใช้ทุกครั้งที่แก้ไข ทดส
 | ตารางหลัก, กรอง `f[col]`, `search` | `index.php` บรรทัดต้นๆ: `$whereClauses`, `$activeFilterCount` |
 | Navbar / ปุ่ม | `index.php`: `id="mainFilterForm"` |
 | Modal ต่างๆ | `index.php`: `grep -n 'class="modal fade"'` |
-| Compare แบบสรุปอัตโนมัติ (Pivot) | HTML `id="cmpPivotPane"`, JS `// Compare: โหมดสรุปอัตโนมัติ`, `function initPivot` (ปุ่มคำถามด่วนเดาคอลัมน์จาก regex ใน `pvColumnsGuess`) |
-| Compare แบบกำหนดกลุ่มเอง | HTML `id="cmpCustomPane"`, JS `function runComparison`, `renderCmpChart` |
-| API ของ Compare | `compare_action.php`: `action=pivot` และ `action=compare` (โหมด crosstab/multiple/distribution) |
+| Compare (Pivot อย่างเดียว; โหมดกำหนดกลุ่มเอง X/Y ถูกลบแล้ว) | HTML `id="cmpPivotPane"`, JS `// Compare: โหมดสรุปอัตโนมัติ`, `function initPivot` (ปุ่มคำถามด่วนเดาคอลัมน์จาก regex ใน `pvColumnsGuess`) |
+| API ของ Compare | `compare_action.php`: `action=pivot` เท่านั้น |
 | SQL ตัวกรอง / pivot / ตรวจคอลัมน์ | `compare_lib.php`: `fc_valid_col`, `fc_condition_sql`, `fc_base_where`, `fc_pivot` |
 | Import | `import.php` (CSV แบบ stream + แปลง Windows-874, XLSX ผ่าน `SimpleXLSX.php`) |
 | แก้ข้อมูลแถว / คอลัมน์ | `record_action.php` / `column_action.php` |

@@ -22,7 +22,7 @@ assert d["grand"]["total"][0]==548' && ok "pivot ปี x สถานะกา�
 R=$(curl -s -b "$J" --data-urlencode "qs=f[$PAY]=ค้าง" -d "action=pivot&use_filters=1&row_col=$YEAR" "$B/compare_action.php")
 echo "$R" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["grand"]["total"][0]==95, d' && ok "pivot + ตัวกรองตารางหลัก (ค้างชำระ=95)" || bad "filter: $R"
 
-R=$(curl -s -b "$J" -d "action=compare&mode=crosstab&col_x=x')) OR 1=1 -- &col_y=a&items_x=[{\"filter\":\"a\"}]&items_y=[{\"filter\":\"b\"}]" "$B/compare_action.php")
+R=$(curl -s -b "$J" --data-urlencode "row_col=$YEAR')) OR 1=1 -- " -d "action=pivot" "$B/compare_action.php")
 echo "$R" | grep -q '"success":false' && ok "SQL injection ถูกปฏิเสธ" || bad "injection: $R"
 
 grep -iE "fatal|parse error" "$TMP/php.log" 2>/dev/null | tail -3
